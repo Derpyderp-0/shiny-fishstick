@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Smart Expense Tracker PWA [v3.6 PWA Theme Enforcement]</title>
+    <title>Smart Expense Tracker PWA [v3.7 Dashboard Month & Year Filter]</title>
     <!-- PWA Manifest & Theme Color -->
     <meta name="theme-color" content="#4f46e5">
     <meta name="description" content="Secure Multi-User Expense Tracker PWA with Profile Picture, Theme Switcher, Real-Time Cloud Sync & OCR">
@@ -304,13 +304,35 @@
                 
                 <!-- VIEW 1: DASHBOARD HOME -->
                 <section id="view-dashboard" class="space-y-4 max-w-4xl mx-auto w-full">
+
+                    <!-- Dashboard Period Filter Bar (Year & Month) -->
+                    <div class="bg-white p-3 sm:px-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs font-bold text-slate-600">
+                            <i data-lucide="calendar-days" class="w-4 h-4" style="color: var(--theme-primary);"></i>
+                            <span>Dashboard Period</span>
+                        </div>
+                        <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+                            <select id="dash-year-filter" onchange="window.app.onDashboardFilterChange()" class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-slate-700">
+                                <option value="ALL">All Years</option>
+                            </select>
+                            <select id="dash-month-filter" onchange="window.app.onDashboardFilterChange()" class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-slate-700">
+                                <option value="ALL">All Months</option>
+                            </select>
+                            <button type="button" id="dash-filter-reset" onclick="window.app.resetDashboardFilter()" class="hidden text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
                     
                     <!-- Income & Expenses Summary Card with Hide/Show Privacy -->
                     <div id="summary-card" class="text-white p-5 sm:p-8 rounded-3xl shadow-lg relative overflow-hidden" style="background: linear-gradient(to bottom right, var(--theme-bg-gradient-from), var(--theme-bg-gradient-to));">
                         <div class="absolute -right-4 -bottom-4 w-32 h-32 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
                         
                         <div class="flex justify-between items-center mb-1">
-                            <p class="text-xs sm:text-sm font-medium text-indigo-200">Net Balance</p>
+                            <div class="flex items-center gap-2">
+                                <p class="text-xs sm:text-sm font-medium text-indigo-200">Net Balance</p>
+                                <span id="dash-period-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/20">All Time</span>
+                            </div>
                             <button onclick="window.app.toggleAmountPrivacy()" class="text-indigo-200 hover:text-white p-1 rounded-lg transition flex items-center gap-1 text-[11px] sm:text-xs">
                                 <i id="privacy-eye-icon" data-lucide="eye" class="w-4 h-4"></i>
                                 <span id="privacy-eye-text">Hide</span>
@@ -333,6 +355,33 @@
                                     <i data-lucide="arrow-up-right" class="w-4 h-4"></i> Expenses
                                 </div>
                                 <span class="text-base sm:text-lg font-extrabold" id="total-spent-display">RM 0.00</span>
+                            </div>
+                        </div>
+
+                        <!-- Yearly Total Figures Strip -->
+                        <div class="mt-3 bg-black/15 border border-white/15 rounded-2xl p-3 backdrop-blur-sm">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-white/90 flex items-center gap-1.5">
+                                    <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-amber-300"></i>
+                                    <span id="yearly-summary-title">2026 Yearly Total</span>
+                                </span>
+                                <button type="button" id="yearly-filter-shortcut" onclick="window.app.selectDashboardFullYear(this.dataset.year)" class="text-[10px] font-bold bg-white/15 hover:bg-white/25 text-white px-2.5 py-0.5 rounded-lg transition">
+                                    Filter Full Year
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2 text-xs">
+                                <div>
+                                    <p class="text-[10px] text-white/70 font-medium">Year Income</p>
+                                    <p class="font-extrabold text-emerald-300 truncate" id="yearly-income-display">RM 0.00</p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] text-white/70 font-medium">Year Expenses</p>
+                                    <p class="font-extrabold text-rose-300 truncate" id="yearly-expenses-display">RM 0.00</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-[10px] text-white/70 font-medium">Year Net</p>
+                                    <p class="font-extrabold text-white truncate" id="yearly-net-display">RM 0.00</p>
+                                </div>
                             </div>
                         </div>
 
@@ -874,316 +923,97 @@
                 this.auth = null;
                 this.currentUser = null;
                 this.isSignUpMode = false;
+                this.unsubExpenses = null;
+                this.unsubCategories = null;
+                this.unsubProfile = null;
+
+                // Dashboard Month & Year Filter State
+                this.dashYear = 'ALL';
+                this.dashMonth = 'ALL';
 
                 this.initChart();
                 this.initFirebase();
+                this.render();
             }
 
-            /* --- AUTHENTICATION & LOGIN UI PREVIEW --- */
-            toggleAuthMode() {
-                this.isSignUpMode = !this.isSignUpMode;
-                const title = document.getElementById('auth-title');
-                const subtitle = document.getElementById('auth-subtitle');
-                const submitBtn = document.getElementById('auth-submit-btn');
-                const toggleText = document.getElementById('auth-toggle-text');
-                const errorBox = document.getElementById('auth-error');
-                if (errorBox) errorBox.classList.add('hidden');
-
-                if (this.isSignUpMode) {
-                    title.textContent = "Create Account";
-                    subtitle.textContent = "Sign up to securely sync your ledger across PC and mobile";
-                    submitBtn.textContent = "Sign Up";
-                    toggleText.innerHTML = 'Already have an account? <span class="underline font-bold">Sign In</span>';
-                } else {
-                    title.textContent = "Welcome Back";
-                    subtitle.textContent = "Sign in to sync your personal ledger across PC and mobile";
-                    submitBtn.textContent = "Sign In";
-                    toggleText.innerHTML = "Don't have an account? <span class=\"underline font-bold\">Sign Up</span>";
-                }
-            }
-
-            onAuthEmailInput(email) {
-                this.updateLoginAvatarDisplay(this.userProfilePicture);
-            }
-
-            updateLoginAvatarDisplay(avatarBase64) {
-                const img = document.getElementById('auth-profile-img');
-                const icon = document.getElementById('auth-default-icon');
-                if (!img || !icon) return;
-
-                if (avatarBase64) {
-                    img.src = avatarBase64;
-                    img.classList.remove('hidden');
-                    icon.classList.add('hidden');
-                } else {
-                    img.classList.add('hidden');
-                    icon.classList.remove('hidden');
-                }
-
-                const sideImg = document.getElementById('desktop-sidebar-avatar');
-                const sideIcon = document.getElementById('desktop-sidebar-default-icon');
-                const settingsImg = document.getElementById('settings-avatar-img');
-                const settingsIcon = document.getElementById('settings-avatar-icon');
-
-                if (sideImg && sideIcon) {
-                    if (avatarBase64) {
-                        sideImg.src = avatarBase64;
-                        sideImg.classList.remove('hidden');
-                        sideIcon.classList.add('hidden');
-                    } else {
-                        sideImg.classList.add('hidden');
-                        sideIcon.classList.remove('hidden');
-                    }
-                }
-
-                if (settingsImg && settingsIcon) {
-                    if (avatarBase64) {
-                        settingsImg.src = avatarBase64;
-                        settingsImg.classList.remove('hidden');
-                        settingsIcon.classList.add('hidden');
-                    } else {
-                        settingsImg.classList.add('hidden');
-                        settingsIcon.classList.remove('hidden');
-                    }
-                }
-            }
-
-            handleProfilePictureUpload(event) {
-                const file = event.target.files && event.target.files[0];
-                const errBox = document.getElementById('profile-upload-error');
-                if (errBox) errBox.classList.add('hidden');
-
-                if (!file) return;
-
-                if (file.size > 5 * 1024 * 1024) {
-                    if (errBox) {
-                        errBox.textContent = "Profile picture must be less than 5MB.";
-                        errBox.classList.remove('hidden');
-                    }
-                    event.target.value = '';
-                    return;
-                }
-
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const base64String = e.target.result;
-                    this.userProfilePicture = base64String;
-                    localStorage.setItem('app_user_avatar', base64String);
-                    this.updateLoginAvatarDisplay(base64String);
-                    this.saveUserSettingsToCloud();
-                };
-                reader.onerror = () => {
-                    if (errBox) {
-                        errBox.textContent = "Failed to read image file.";
-                        errBox.classList.remove('hidden');
-                    }
-                };
-                reader.readAsDataURL(file);
-                event.target.value = '';
-            }
-
-            handleAuth(event) {
-                event.preventDefault();
-                const email = document.getElementById('auth-email').value.trim();
-                const password = document.getElementById('auth-password').value;
-                const errorBox = document.getElementById('auth-error');
-                if (errorBox) errorBox.classList.add('hidden');
-
-                if (!this.auth) {
-                    if (errorBox) {
-                        errorBox.textContent = "Authentication service not initialized.";
-                        errorBox.classList.remove('hidden');
-                    }
-                    return;
-                }
-
-                const promise = this.isSignUpMode 
-                    ? this.auth.createUserWithEmailAndPassword(email, password)
-                    : this.auth.signInWithEmailAndPassword(email, password);
-
-                promise.catch(err => {
-                    if (errorBox) {
-                        errorBox.textContent = err.message || "Authentication failed.";
-                        errorBox.classList.remove('hidden');
-                    }
-                });
-            }
-
-            handleSignOut() {
-                if (this.auth) {
-                    this.auth.signOut().then(() => {
-                        window.location.reload();
-                    }).catch(err => {
-                        console.error("Sign out error:", err);
-                    });
-                }
-            }
-
-            /* --- THEME & LIGHT/DARK MODE MANAGER --- */
-            setDarkMode(isDark) {
-                this.isDarkMode = isDark;
-                localStorage.setItem('app_dark_mode', isDark);
-                this.applyDarkMode(isDark);
-                this.saveUserSettingsToCloud();
-            }
-
-            applyDarkMode(isDark) {
-                const body = document.body;
-                const lightBtn = document.getElementById('mode-btn-light');
-                const darkBtn = document.getElementById('mode-btn-dark');
-
-                if (isDark) {
-                    body.classList.remove('theme-light');
-                    body.classList.add('theme-dark');
-                    if (lightBtn) lightBtn.className = "p-2.5 rounded-2xl border border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition bg-slate-800 text-slate-300";
-                    if (darkBtn) darkBtn.className = "p-2.5 rounded-2xl border-2 border-indigo-500 text-xs font-bold flex items-center justify-center gap-2 transition bg-slate-800 text-white shadow-sm";
-                } else {
-                    body.classList.remove('theme-dark');
-                    body.classList.add('theme-light');
-                    if (lightBtn) lightBtn.className = "p-2.5 rounded-2xl border-2 border-indigo-600 text-xs font-bold flex items-center justify-center gap-2 transition bg-white text-slate-900 shadow-sm";
-                    if (darkBtn) darkBtn.className = "p-2.5 rounded-2xl border border-slate-200 text-xs font-bold flex items-center justify-center gap-2 transition bg-slate-50 text-slate-600";
-                }
-            }
-
-            setAppTheme(themeKey) {
-                if (!APP_THEMES[themeKey]) return;
-                this.currentThemeKey = themeKey;
-                localStorage.setItem('app_theme', themeKey);
-                this.applyTheme(themeKey);
-                this.saveUserSettingsToCloud();
-            }
-
-            applyTheme(themeKey) {
-                const t = APP_THEMES[themeKey] || APP_THEMES.indigo;
-                const root = document.documentElement;
-                root.style.setProperty('--theme-primary', t.primary);
-                root.style.setProperty('--theme-primary-dark', t.dark);
-                root.style.setProperty('--theme-bg-gradient-from', t.gradFrom);
-                root.style.setProperty('--theme-bg-gradient-to', t.gradTo);
-                root.style.setProperty('--theme-sidebar', t.sidebar);
-
-                ['indigo', 'emerald', 'sunset', 'blossom'].forEach(k => {
-                    const btn = document.getElementById(`theme-btn-${k}`);
-                    if (btn) {
-                        if (k === themeKey) {
-                            btn.className = "p-2.5 rounded-2xl border-2 text-xs font-bold flex items-center gap-2 transition shadow-sm bg-slate-50";
-                            btn.style.borderColor = t.primary;
-                        } else {
-                            btn.className = "p-2.5 rounded-2xl border border-slate-200 text-xs font-bold flex items-center gap-2 transition hover:bg-slate-50";
-                        }
-                    }
-                });
-            }
-
-            saveUserSettingsToCloud() {
-                if (!this.currentUser || !this.db) return;
-                this.db.collection('users').doc(this.currentUser.uid).collection('settings').doc('preferences').set({
-                    theme: this.currentThemeKey,
-                    darkMode: this.isDarkMode,
-                    avatar: this.userProfilePicture,
-                    updatedAt: Date.now()
-                }, { merge: true }).catch(err => {
-                    console.error("Error saving preferences to cloud:", err);
-                });
-            }
-
-            /* --- FIREBASE AUTH & FIRESTORE SYNC --- */
+            /* --- FIREBASE AUTH & REAL-TIME CLOUD SYNC --- */
             initFirebase() {
                 try {
+                    if (typeof firebase === 'undefined') {
+                        console.warn("Firebase SDK unavailable; running in local mode.");
+                        return;
+                    }
                     if (!firebase.apps.length) {
                         firebase.initializeApp(SECURE_FIREBASE_CONFIG);
                     }
-                    this.db = firebase.firestore();
                     this.auth = firebase.auth();
+                    this.db = firebase.firestore();
 
                     this.auth.onAuthStateChanged((user) => {
+                        const authScreen = document.getElementById('auth-screen');
                         if (user) {
                             this.currentUser = user;
-                            document.getElementById('auth-screen').classList.add('hidden');
-                            document.getElementById('desktop-user-email').textContent = user.email;
-                            document.getElementById('settings-user-email').textContent = user.email;
-                            this.updateLoginAvatarDisplay(this.userProfilePicture);
-                            this.initSecurity();
-                            this.initCloudSync();
+                            if (authScreen) authScreen.classList.add('hidden');
+
+                            const email = user.email || 'user@example.com';
+                            const desktopEmailEl = document.getElementById('desktop-user-email');
+                            const settingsEmailEl = document.getElementById('settings-user-email');
+                            if (desktopEmailEl) desktopEmailEl.textContent = email;
+                            if (settingsEmailEl) settingsEmailEl.textContent = email;
+
+                            const savedAvatar = localStorage.getItem(`app_user_avatar_${email.toLowerCase()}`) || this.userProfilePicture;
+                            this.updateAvatarDisplays(savedAvatar);
+
+                            if (window.innerWidth < 640) {
+                                this.initSecurity();
+                            }
+
+                            this.attachUserCloudListeners(user.uid);
                         } else {
                             this.currentUser = null;
-                            document.getElementById('auth-screen').classList.remove('hidden');
-                            document.getElementById('pin-screen').classList.add('hidden');
-                            this.updateLoginAvatarDisplay(this.userProfilePicture);
+                            this.detachUserCloudListeners();
+                            if (authScreen) authScreen.classList.remove('hidden');
+                            const emailInput = document.getElementById('auth-email');
+                            if (emailInput && emailInput.value) {
+                                this.onAuthEmailInput(emailInput.value);
+                            }
                         }
+                        if (window.lucide) window.lucide.createIcons();
                     });
-                } catch (e) {
-                    console.error("Firebase init error:", e);
-                    document.getElementById('auth-screen').classList.remove('hidden');
+                } catch (err) {
+                    console.error("Firebase initialization error:", err);
                 }
             }
 
-            initCloudSync() {
-                if (!this.currentUser) return;
-                const uid = this.currentUser.uid;
+            attachUserCloudListeners(uid) {
+                this.detachUserCloudListeners();
+                if (!this.db || !uid) return;
 
-                this.db.collection('users').doc(uid).collection('settings').doc('preferences').onSnapshot((doc) => {
-                    if (doc.exists) {
-                        const data = doc.data();
-                        if (data.theme && APP_THEMES[data.theme]) {
-                            this.currentThemeKey = data.theme;
-                            localStorage.setItem('app_theme', data.theme);
-                            this.applyTheme(data.theme);
-                        }
-                        if (typeof data.darkMode === 'boolean') {
-                            this.isDarkMode = data.darkMode;
-                            localStorage.setItem('app_dark_mode', data.darkMode);
-                            this.applyDarkMode(data.darkMode);
-                        }
-                        if (data.avatar) {
-                            this.userProfilePicture = data.avatar;
-                            localStorage.setItem('app_user_avatar', data.avatar);
-                            this.updateLoginAvatarDisplay(data.avatar);
-                        }
-                    }
-                }, (err) => {
-                    console.error("Cloud preferences sync error:", err);
-                });
+                const userDoc = this.db.collection('users').doc(uid);
 
-                this.db.collection('users').doc(uid).collection('expenses').onSnapshot((snapshot) => {
-                    const cloudMap = new Map();
-                    this.transactions.forEach(t => cloudMap.set(String(t.id), t));
-                    const activeCloudIds = new Set();
-
+                this.unsubExpenses = userDoc.collection('expenses').onSnapshot((snapshot) => {
+                    const cloudItems = [];
                     snapshot.forEach((doc) => {
-                        activeCloudIds.add(String(doc.id));
-                        const cloudItem = { id: doc.id, ...doc.data() };
-                        const existing = cloudMap.get(String(cloudItem.id));
-
-                        if (!existing || (cloudItem.updatedAt || 0) >= (existing.updatedAt || 0)) {
-                            cloudMap.set(String(cloudItem.id), cloudItem);
-                        }
+                        cloudItems.push({ id: doc.id, ...doc.data() });
                     });
-
-                    for (let [id] of cloudMap) {
-                        if (!activeCloudIds.has(String(id))) {
-                            cloudMap.delete(id);
-                        }
-                    }
-
-                    this.transactions = Array.from(cloudMap.values()).sort((a, b) => new Date(b.date) - new Date(a.date));
+                    this.transactions = cloudItems.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
                     localStorage.setItem('app_transactions', JSON.stringify(this.transactions));
                     this.render();
                 }, (err) => {
-                    console.error("Cloud expense sync error:", err);
+                    console.error("Cloud expenses sync error:", err);
                 });
 
-                this.db.collection('users').doc(uid).collection('settings').doc('categories').onSnapshot((doc) => {
+                this.unsubCategories = userDoc.collection('settings').doc('categories').onSnapshot((doc) => {
                     if (doc.exists && doc.data().data) {
                         try {
-                            const cloudCategories = JSON.parse(doc.data().data);
-                            if (cloudCategories && typeof cloudCategories === 'object') {
-                                this.categories = cloudCategories;
+                            const parsed = JSON.parse(doc.data().data);
+                            if (parsed && typeof parsed === 'object') {
+                                this.categories = parsed;
                                 localStorage.setItem('app_categories', JSON.stringify(this.categories));
                                 this.render();
                             }
                         } catch (e) {
-                            console.error("Error parsing cloud categories:", e);
+                            console.error("Failed to parse cloud categories:", e);
                         }
                     } else {
                         this.saveCategoriesToCloud();
@@ -1191,17 +1021,243 @@
                 }, (err) => {
                     console.error("Cloud categories sync error:", err);
                 });
+
+                this.unsubProfile = userDoc.collection('settings').doc('profile').onSnapshot((doc) => {
+                    if (doc.exists && doc.data().avatar) {
+                        const avatarData = doc.data().avatar;
+                        this.userProfilePicture = avatarData;
+                        localStorage.setItem('app_user_avatar', avatarData);
+                        if (this.currentUser && this.currentUser.email) {
+                            localStorage.setItem(`app_user_avatar_${this.currentUser.email.toLowerCase()}`, avatarData);
+                        }
+                        this.updateAvatarDisplays(avatarData);
+                    }
+                }, (err) => {
+                    console.error("Cloud profile sync error:", err);
+                });
             }
 
-            /* --- SECURITY & PIN METHODS (MOBILE ONLY) --- */
-            initSecurity() {
-                if (window.innerWidth >= 768) {
-                    const pinCard = document.getElementById('mobile-pin-setting-card');
-                    if (pinCard) pinCard.classList.add('hidden');
-                    return; // Desktop bypasses PIN lock entirely
+            detachUserCloudListeners() {
+                if (this.unsubExpenses) { this.unsubExpenses(); this.unsubExpenses = null; }
+                if (this.unsubCategories) { this.unsubCategories(); this.unsubCategories = null; }
+                if (this.unsubProfile) { this.unsubProfile(); this.unsubProfile = null; }
+            }
+
+            onAuthEmailInput(email) {
+                const cleanEmail = (email || '').trim().toLowerCase();
+                const avatar = cleanEmail ? localStorage.getItem(`app_user_avatar_${cleanEmail}`) : '';
+                const imgEl = document.getElementById('auth-profile-img');
+                const iconEl = document.getElementById('auth-default-icon');
+                if (imgEl && iconEl) {
+                    if (avatar) {
+                        imgEl.src = avatar;
+                        imgEl.classList.remove('hidden');
+                        iconEl.classList.add('hidden');
+                    } else {
+                        imgEl.src = '';
+                        imgEl.classList.add('hidden');
+                        iconEl.classList.remove('hidden');
+                    }
                 }
+            }
+
+            toggleAuthMode() {
+                this.isSignUpMode = !this.isSignUpMode;
+                const titleEl = document.getElementById('auth-title');
+                const subEl = document.getElementById('auth-subtitle');
+                const btnEl = document.getElementById('auth-submit-btn');
+                const toggleEl = document.getElementById('auth-toggle-text');
+                const errEl = document.getElementById('auth-error');
+
+                if (errEl) errEl.classList.add('hidden');
+
+                if (this.isSignUpMode) {
+                    if (titleEl) titleEl.textContent = 'Create Account';
+                    if (subEl) subEl.textContent = 'Register to securely sync your ledger across devices';
+                    if (btnEl) btnEl.textContent = 'Sign Up';
+                    if (toggleEl) toggleEl.innerHTML = 'Already have an account? <span class="underline font-bold">Sign In</span>';
+                } else {
+                    if (titleEl) titleEl.textContent = 'Welcome Back';
+                    if (subEl) subEl.textContent = 'Sign in to sync your personal ledger across PC and mobile';
+                    if (btnEl) btnEl.textContent = 'Sign In';
+                    if (toggleEl) toggleEl.innerHTML = 'Don\'t have an account? <span class="underline font-bold">Sign Up</span>';
+                }
+            }
+
+            async handleAuth(event) {
+                event.preventDefault();
+                if (!this.auth) return;
+
+                const email = document.getElementById('auth-email').value.trim();
+                const password = document.getElementById('auth-password').value;
+                const errEl = document.getElementById('auth-error');
+                const submitBtn = document.getElementById('auth-submit-btn');
+
+                if (errEl) errEl.classList.add('hidden');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = this.isSignUpMode ? 'Creating Account...' : 'Signing In...';
+                }
+
+                try {
+                    if (this.isSignUpMode) {
+                        await this.auth.createUserWithEmailAndPassword(email, password);
+                    } else {
+                        await this.auth.signInWithEmailAndPassword(email, password);
+                    }
+                } catch (err) {
+                    if (errEl) {
+                        errEl.textContent = err.message || 'Authentication failed. Please check your credentials.';
+                        errEl.classList.remove('hidden');
+                    }
+                } finally {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = this.isSignUpMode ? 'Sign Up' : 'Sign In';
+                    }
+                }
+            }
+
+            async handleSignOut() {
+                this.detachUserCloudListeners();
+                if (this.auth) {
+                    try {
+                        await this.auth.signOut();
+                    } catch (err) {
+                        console.error("Sign out error:", err);
+                    }
+                }
+            }
+
+            /* --- PROFILE PICTURE & APPEARANCE THEME --- */
+            handleProfilePictureUpload(event) {
+                const file = event.target.files && event.target.files[0];
+                const errEl = document.getElementById('profile-upload-error');
+                if (errEl) errEl.classList.add('hidden');
+                if (!file) return;
+
+                if (file.size > 5 * 1024 * 1024) {
+                    if (errEl) {
+                        errEl.textContent = 'Image must be smaller than 5MB.';
+                        errEl.classList.remove('hidden');
+                    }
+                    event.target.value = '';
+                    return;
+                }
+
+                this.loadImage(file).then((img) => {
+                    const size = 256;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+
+                    const minSide = Math.min(img.width, img.height);
+                    const sx = (img.width - minSide) / 2;
+                    const sy = (img.height - minSide) / 2;
+                    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    this.userProfilePicture = compressedDataUrl;
+                    localStorage.setItem('app_user_avatar', compressedDataUrl);
+
+                    if (this.currentUser && this.currentUser.email) {
+                        localStorage.setItem(`app_user_avatar_${this.currentUser.email.toLowerCase()}`, compressedDataUrl);
+                    }
+
+                    this.updateAvatarDisplays(compressedDataUrl);
+
+                    if (this.currentUser && this.db) {
+                        this.db.collection('users').doc(this.currentUser.uid)
+                            .collection('settings').doc('profile')
+                            .set({ avatar: compressedDataUrl, updatedAt: Date.now() }, { merge: true });
+                    }
+                }).catch((err) => {
+                    console.error("Avatar upload error:", err);
+                }).finally(() => {
+                    event.target.value = '';
+                });
+            }
+
+            updateAvatarDisplays(dataUrl) {
+                const pairs = [
+                    ['desktop-sidebar-avatar', 'desktop-sidebar-default-icon'],
+                    ['settings-avatar-img', 'settings-avatar-icon'],
+                    ['auth-profile-img', 'auth-default-icon']
+                ];
+                pairs.forEach(([imgId, iconId]) => {
+                    const imgEl = document.getElementById(imgId);
+                    const iconEl = document.getElementById(iconId);
+                    if (imgEl && iconEl) {
+                        if (dataUrl) {
+                            imgEl.src = dataUrl;
+                            imgEl.classList.remove('hidden');
+                            iconEl.classList.add('hidden');
+                        } else {
+                            imgEl.src = '';
+                            imgEl.classList.add('hidden');
+                            iconEl.classList.remove('hidden');
+                        }
+                    }
+                });
+            }
+
+            setAppTheme(themeKey) {
+                if (!APP_THEMES[themeKey]) return;
+                this.currentThemeKey = themeKey;
+                localStorage.setItem('app_theme', themeKey);
+                this.applyTheme(themeKey);
+            }
+
+            applyTheme(themeKey) {
+                const theme = APP_THEMES[themeKey] || APP_THEMES.indigo;
+                const root = document.documentElement.style;
+                root.setProperty('--theme-primary', theme.primary);
+                root.setProperty('--theme-primary-dark', theme.dark);
+                root.setProperty('--theme-bg-gradient-from', theme.gradFrom);
+                root.setProperty('--theme-bg-gradient-to', theme.gradTo);
+                root.setProperty('--theme-sidebar', theme.sidebar);
+
+                Object.keys(APP_THEMES).forEach((key) => {
+                    const btn = document.getElementById(`theme-btn-${key}`);
+                    if (btn) {
+                        if (key === themeKey) {
+                            btn.classList.add('ring-2', 'ring-offset-1', 'border-indigo-500');
+                        } else {
+                            btn.classList.remove('ring-2', 'ring-offset-1', 'border-indigo-500');
+                        }
+                    }
+                });
+            }
+
+            setDarkMode(isDark) {
+                this.isDarkMode = Boolean(isDark);
+                localStorage.setItem('app_dark_mode', this.isDarkMode);
+                this.applyDarkMode(this.isDarkMode);
+            }
+
+            applyDarkMode(isDark) {
+                document.body.classList.toggle('theme-dark', isDark);
+                document.body.classList.toggle('theme-light', !isDark);
+
+                const lightBtn = document.getElementById('mode-btn-light');
+                const darkBtn = document.getElementById('mode-btn-dark');
+                if (lightBtn && darkBtn) {
+                    if (isDark) {
+                        darkBtn.classList.add('ring-2', 'ring-indigo-500');
+                        lightBtn.classList.remove('ring-2', 'ring-indigo-500');
+                    } else {
+                        lightBtn.classList.add('ring-2', 'ring-indigo-500');
+                        darkBtn.classList.remove('ring-2', 'ring-indigo-500');
+                    }
+                }
+            }
+
+            /* --- SECURITY & PIN METHODS --- */
+            initSecurity() {
                 const pinScreen = document.getElementById('pin-screen');
                 const forgotBtn = document.getElementById('forgot-pin-btn');
+                if (!pinScreen) return;
 
                 if (this.savedPin) {
                     document.getElementById('pin-title').textContent = "Screen Lock PIN Required";
@@ -1211,7 +1267,7 @@
                 } else {
                     this.tempFirstPin = null;
                     document.getElementById('pin-title').textContent = "Set Up Screen Lock PIN";
-                    document.getElementById('pin-subtitle').textContent = "Create a 4-digit PIN to secure your mobile screen";
+                    document.getElementById('pin-subtitle').textContent = "Create a 4-digit PIN to secure your mobile app";
                     if (forgotBtn) forgotBtn.classList.add('hidden');
                     pinScreen.classList.remove('hidden');
                 }
@@ -1222,7 +1278,6 @@
                     this.pinInput += digit;
                     this.updatePinDots();
                 }
-
                 if (this.pinInput.length === 4) {
                     setTimeout(() => this.processPin(), 100);
                 }
@@ -1258,19 +1313,17 @@
                         this.clearPin();
                         document.getElementById('pin-title').textContent = "Confirm Your PIN";
                         document.getElementById('pin-subtitle').textContent = "Re-enter your 4-digit PIN to confirm";
+                    } else if (this.pinInput === this.tempFirstPin) {
+                        this.savedPin = this.pinInput;
+                        localStorage.setItem('app_pin', this.savedPin);
+                        document.getElementById('pin-screen').classList.add('hidden');
+                        this.tempFirstPin = null;
+                        this.clearPin();
                     } else {
-                        if (this.pinInput === this.tempFirstPin) {
-                            this.savedPin = this.pinInput;
-                            localStorage.setItem('app_pin', this.savedPin);
-                            document.getElementById('pin-screen').classList.add('hidden');
-                            this.tempFirstPin = null;
-                            this.clearPin();
-                        } else {
-                            this.tempFirstPin = null;
-                            this.clearPin();
-                            document.getElementById('pin-title').textContent = "PINs Do Not Match";
-                            document.getElementById('pin-subtitle').textContent = "Re-enter a 4-digit PIN to try again";
-                        }
+                        this.tempFirstPin = null;
+                        this.clearPin();
+                        document.getElementById('pin-title').textContent = "PINs Do Not Match";
+                        document.getElementById('pin-subtitle').textContent = "Re-enter a 4-digit PIN to try again";
                     }
                 } else {
                     if (this.pinInput === this.savedPin) {
@@ -1283,7 +1336,6 @@
             }
 
             lockApp() {
-                if (window.innerWidth >= 768) return;
                 this.clearPin();
                 this.initSecurity();
             }
@@ -1334,54 +1386,18 @@
                 if (this.hideAmounts) {
                     return 'RM ***.**';
                 }
-                const sign = isIncome ? '+RM ' : 'RM ';
-                return `${sign}${Math.abs(amount).toFixed(2)}`;
+                const num = parseFloat(amount) || 0;
+                const sign = isIncome ? '+RM ' : (num < 0 ? '-RM ' : 'RM ');
+                return `${sign}${Math.abs(num).toFixed(2)}`;
             }
 
-            /* --- NAVIGATION --- */
-            switchView(viewName) {
-                this.applyTheme(this.currentThemeKey);
-                this.applyDarkMode(this.isDarkMode);
-                const views = ['dashboard', 'transactions', 'budgets', 'scan', 'settings'];
-                views.forEach(v => {
-                    const sec = document.getElementById(`view-${v}`);
-                    const mobileNav = document.getElementById(`nav-${v}`);
-                    const deskNav = document.getElementById(`desktop-nav-${v}`);
-
-                    if (sec) sec.classList.add('hidden');
-                    if (mobileNav) mobileNav.className = "flex flex-col items-center py-1 px-2 hover:text-slate-600 transition text-slate-400";
-                    if (deskNav) deskNav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-semibold transition text-indigo-200 hover:bg-white/5 hover:text-white";
-                });
-
-                const activeSec = document.getElementById(`view-${viewName}`);
-                const activeMobileNav = document.getElementById(`nav-${viewName}`);
-                const activeDeskNav = document.getElementById(`desktop-nav-${viewName}`);
-
-                if (activeSec) activeSec.classList.remove('hidden');
-                if (activeMobileNav) {
-                    activeMobileNav.className = "flex flex-col items-center py-1 px-2 transition font-bold";
-                    activeMobileNav.style.color = 'var(--theme-primary)';
-                }
-                if (activeDeskNav) {
-                    activeDeskNav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition text-white shadow-sm";
-                    activeDeskNav.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
-                }
-
-                if (viewName === 'dashboard') {
-                    this.render();
-                } else if (viewName === 'transactions') {
-                    this.renderTransactionsFeed();
-                } else if (viewName === 'budgets') {
-                    this.renderMonthDropdowns();
-                    this.renderBudgets();
-                }
-            }
-
+            /* --- FLOATING ACTION BUTTON SPEED DIAL --- */
             toggleFabMenu() {
                 const menu = document.getElementById('fab-menu');
                 const icon = document.getElementById('fab-icon');
-                const isHidden = menu.classList.contains('hidden');
+                if (!menu || !icon) return;
 
+                const isHidden = menu.classList.contains('hidden');
                 if (isHidden) {
                     menu.classList.remove('hidden');
                     menu.classList.add('flex');
@@ -1391,24 +1407,66 @@
                     menu.classList.remove('flex');
                     icon.setAttribute('data-lucide', 'plus');
                 }
-                lucide.createIcons();
+                if (window.lucide) window.lucide.createIcons();
             }
 
             triggerOcrUpload() {
                 this.switchView('scan');
-                document.getElementById('fab-file-input').click();
+                const input = document.getElementById('fab-file-input');
+                if (input) input.click();
+            }
+
+            /* --- NAVIGATION --- */
+            switchView(viewName) {
+                const views = ['dashboard', 'transactions', 'budgets', 'scan', 'settings'];
+                views.forEach(v => {
+                    const sec = document.getElementById(`view-${v}`);
+                    const mobileNav = document.getElementById(`nav-${v}`);
+                    const desktopNav = document.getElementById(`desktop-nav-${v}`);
+
+                    if (sec) sec.classList.add('hidden');
+                    if (mobileNav) {
+                        mobileNav.className = "flex flex-col items-center py-1 px-2 hover:text-slate-600 transition text-slate-400";
+                        mobileNav.style.color = '';
+                    }
+                    if (desktopNav) {
+                        desktopNav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-semibold transition text-indigo-200 hover:bg-white/5 hover:text-white";
+                    }
+                });
+
+                const activeSec = document.getElementById(`view-${viewName}`);
+                const activeMobileNav = document.getElementById(`nav-${viewName}`);
+                const activeDesktopNav = document.getElementById(`desktop-nav-${viewName}`);
+
+                if (activeSec) activeSec.classList.remove('hidden');
+                if (activeMobileNav) {
+                    activeMobileNav.className = "flex flex-col items-center py-1 px-2 transition font-bold";
+                    activeMobileNav.style.color = 'var(--theme-primary)';
+                }
+                if (activeDesktopNav) {
+                    activeDesktopNav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition bg-white/10 text-white shadow-sm";
+                }
+
+                if (viewName === 'dashboard') {
+                    this.render();
+                } else if (viewName === 'transactions') {
+                    this.filterTransactions();
+                } else if (viewName === 'budgets') {
+                    this.renderBudgets();
+                }
             }
 
             /* --- CATEGORY DRILL-DOWN MODAL --- */
             openCategoryDrilldown(catName) {
                 const catInfo = this.categories[catName] || { color: '#6366f1', subcategories: [] };
-                const filtered = this.transactions.filter(t => t.category === catName);
+                const filtered = this.getDashboardFilteredTransactions().filter(t => t.category === catName);
 
                 document.getElementById('drilldown-cat-title').textContent = catName;
                 document.getElementById('drilldown-cat-badge').style.backgroundColor = catInfo.color;
 
-                const catTotal = filtered.reduce((acc, curr) => acc + (curr.amount || 0), 0);
-                document.getElementById('drilldown-cat-subtitle').textContent = `${filtered.length} transactions • ${this.formatCurrency(catTotal)}`;
+                const catTotal = filtered.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
+                const periodLabel = this.getDashboardPeriodLabel();
+                document.getElementById('drilldown-cat-subtitle').textContent = `${filtered.length} transactions • ${this.formatCurrency(catTotal)} (${periodLabel})`;
 
                 const pillsContainer = document.getElementById('drilldown-subcat-pills');
                 pillsContainer.innerHTML = "";
@@ -1417,7 +1475,7 @@
                 filtered.forEach(t => {
                     const sub = t.subcategory || '';
                     if (sub) {
-                        subTotals[sub] = (subTotals[sub] || 0) + t.amount;
+                        subTotals[sub] = (subTotals[sub] || 0) + (parseFloat(t.amount) || 0);
                     }
                 });
 
@@ -1465,7 +1523,7 @@
                 }
 
                 document.getElementById('category-drilldown-modal').classList.remove('hidden');
-                lucide.createIcons();
+                if (window.lucide) window.lucide.createIcons();
             }
 
             closeCategoryDrilldown() {
@@ -1545,7 +1603,7 @@
 
                 this.saveCategories();
                 nameInput.value = "";
-                if(budgetInput) budgetInput.value = "";
+                if (budgetInput) budgetInput.value = "";
                 this.renderCategoryManagerList();
             }
 
@@ -1643,11 +1701,121 @@
                 });
             }
 
+            /* --- DASHBOARD MONTH & YEAR FILTERING --- */
+            getDashboardPeriodLabel() {
+                const monthNames = {
+                    '01': 'Jan', '02': 'Feb', '03': 'Mar', '04': 'Apr',
+                    '05': 'May', '06': 'Jun', '07': 'Jul', '08': 'Aug',
+                    '09': 'Sep', '10': 'Oct', '11': 'Nov', '12': 'Dec'
+                };
+                if (this.dashYear === 'ALL' && this.dashMonth === 'ALL') return 'All Time';
+                if (this.dashYear !== 'ALL' && this.dashMonth === 'ALL') return `Year ${this.dashYear}`;
+                if (this.dashYear === 'ALL' && this.dashMonth !== 'ALL') return `${monthNames[this.dashMonth]} (All Years)`;
+                return `${monthNames[this.dashMonth]} ${this.dashYear}`;
+            }
+
+            getDashboardFilteredTransactions() {
+                return this.transactions.filter(t => {
+                    if (!t.date) return this.dashYear === 'ALL' && this.dashMonth === 'ALL';
+                    const parts = t.date.split('-');
+                    const yr = parts[0] || '';
+                    const mo = parts[1] || '';
+                    const matchYear = this.dashYear === 'ALL' || yr === this.dashYear;
+                    const matchMonth = this.dashMonth === 'ALL' || mo === this.dashMonth;
+                    return matchYear && matchMonth;
+                });
+            }
+
+            renderDashboardFilters() {
+                const yearSelect = document.getElementById('dash-year-filter');
+                const monthSelect = document.getElementById('dash-month-filter');
+                const resetBtn = document.getElementById('dash-filter-reset');
+                if (!yearSelect || !monthSelect) return;
+
+                const yearsSet = new Set();
+                const currentYear = new Date().getFullYear().toString();
+                yearsSet.add(currentYear);
+
+                this.transactions.forEach(t => {
+                    if (t.date && t.date.length >= 4) {
+                        yearsSet.add(t.date.substring(0, 4));
+                    }
+                });
+
+                const sortedYears = Array.from(yearsSet).sort((a, b) => b.localeCompare(a));
+
+                yearSelect.innerHTML = `<option value="ALL">All Years</option>`;
+                sortedYears.forEach(yr => {
+                    const opt = document.createElement('option');
+                    opt.value = yr;
+                    opt.textContent = yr;
+                    yearSelect.appendChild(opt);
+                });
+
+                if (this.dashYear !== 'ALL' && !sortedYears.includes(this.dashYear)) {
+                    this.dashYear = 'ALL';
+                }
+                yearSelect.value = this.dashYear;
+
+                const monthsList = [
+                    { val: '01', label: 'January' },
+                    { val: '02', label: 'February' },
+                    { val: '03', label: 'March' },
+                    { val: '04', label: 'April' },
+                    { val: '05', label: 'May' },
+                    { val: '06', label: 'June' },
+                    { val: '07', label: 'July' },
+                    { val: '08', label: 'August' },
+                    { val: '09', label: 'September' },
+                    { val: '10', label: 'October' },
+                    { val: '11', label: 'November' },
+                    { val: '12', label: 'December' }
+                ];
+
+                monthSelect.innerHTML = `<option value="ALL">All Months</option>`;
+                monthsList.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.val;
+                    opt.textContent = m.label;
+                    monthSelect.appendChild(opt);
+                });
+                monthSelect.value = this.dashMonth;
+
+                if (resetBtn) {
+                    if (this.dashYear !== 'ALL' || this.dashMonth !== 'ALL') {
+                        resetBtn.classList.remove('hidden');
+                    } else {
+                        resetBtn.classList.add('hidden');
+                    }
+                }
+            }
+
+            onDashboardFilterChange() {
+                const yearSelect = document.getElementById('dash-year-filter');
+                const monthSelect = document.getElementById('dash-month-filter');
+                this.dashYear = yearSelect ? yearSelect.value : 'ALL';
+                this.dashMonth = monthSelect ? monthSelect.value : 'ALL';
+                this.render();
+            }
+
+            resetDashboardFilter() {
+                this.dashYear = 'ALL';
+                this.dashMonth = 'ALL';
+                this.render();
+            }
+
+            selectDashboardFullYear(yearStr) {
+                if (!yearStr) return;
+                this.dashYear = yearStr;
+                this.dashMonth = 'ALL';
+                this.render();
+            }
+
             /* --- CALCULATIONS & RENDER --- */
-            calculateTotals() {
+            calculateTotals(txns = this.getDashboardFilteredTransactions()) {
                 let expenses = 0;
                 let income = 0;
-                this.transactions.forEach(t => {
+                txns.forEach(t => {
                     const amt = parseFloat(t.amount) || 0;
                     if (t.type === 'income') income += amt;
                     else expenses += amt;
@@ -1655,10 +1823,10 @@
                 return { expenses, income, net: income - expenses };
             }
 
-            calculateCategoryTotals() {
+            calculateCategoryTotals(txns = this.getDashboardFilteredTransactions()) {
                 const totals = {};
                 Object.keys(this.categories).forEach(c => totals[c] = 0);
-                this.transactions.forEach(t => {
+                txns.forEach(t => {
                     if (t.type !== 'income') {
                         if (totals[t.category] !== undefined) totals[t.category] += (parseFloat(t.amount) || 0);
                         else {
@@ -1672,8 +1840,11 @@
 
             render() {
                 this.applyTheme(this.currentThemeKey);
+                this.renderDashboardFilters();
                 this.renderCategoryDropdowns();
-                const { expenses, income, net } = this.calculateTotals();
+
+                const filteredTxns = this.getDashboardFilteredTransactions();
+                const { expenses, income, net } = this.calculateTotals(filteredTxns);
 
                 const eyeIcon = document.getElementById('privacy-eye-icon');
                 const eyeText = document.getElementById('privacy-eye-text');
@@ -1682,29 +1853,63 @@
                     eyeText.textContent = this.hideAmounts ? 'Show' : 'Hide';
                 }
 
+                const periodBadge = document.getElementById('dash-period-badge');
+                if (periodBadge) {
+                    periodBadge.textContent = this.getDashboardPeriodLabel();
+                }
+
                 document.getElementById('net-balance-display').textContent = this.formatCurrency(net);
                 document.getElementById('total-spent-display').textContent = this.formatCurrency(expenses);
                 document.getElementById('total-income-display').textContent = this.formatCurrency(income, true);
-                document.getElementById('transaction-count').textContent = `${this.transactions.length} items recorded`;
+                document.getElementById('transaction-count').textContent = `${filteredTxns.length} items recorded`;
                 document.getElementById('txn-list-count').textContent = `${this.transactions.length} expenses`;
 
-                const totals = this.calculateCategoryTotals();
+                // Compute Yearly Total Figures
+                const targetYear = this.dashYear !== 'ALL' ? this.dashYear : new Date().getFullYear().toString();
+                const yearlyTxns = this.transactions.filter(t => t.date && t.date.startsWith(targetYear));
+                const yearlyStats = this.calculateTotals(yearlyTxns);
+
+                const yearlyTitleEl = document.getElementById('yearly-summary-title');
+                const yearlyIncEl = document.getElementById('yearly-income-display');
+                const yearlyExpEl = document.getElementById('yearly-expenses-display');
+                const yearlyNetEl = document.getElementById('yearly-net-display');
+                const yearlyShortcutBtn = document.getElementById('yearly-filter-shortcut');
+
+                if (yearlyTitleEl) yearlyTitleEl.textContent = `${targetYear} Yearly Total`;
+                if (yearlyIncEl) yearlyIncEl.textContent = this.formatCurrency(yearlyStats.income, true);
+                if (yearlyExpEl) yearlyExpEl.textContent = this.formatCurrency(yearlyStats.expenses);
+                if (yearlyNetEl) yearlyNetEl.textContent = this.formatCurrency(yearlyStats.net);
+                if (yearlyShortcutBtn) {
+                    yearlyShortcutBtn.dataset.year = targetYear;
+                    if (this.dashYear === targetYear && this.dashMonth === 'ALL') {
+                        yearlyShortcutBtn.textContent = 'Full Year Active';
+                        yearlyShortcutBtn.classList.add('opacity-75');
+                    } else {
+                        yearlyShortcutBtn.textContent = `View ${targetYear}`;
+                        yearlyShortcutBtn.classList.remove('opacity-75');
+                    }
+                }
+
+                const totals = this.calculateCategoryTotals(filteredTxns);
                 const categoryList = document.getElementById('category-list');
                 categoryList.innerHTML = "";
+
+                const isFullYearView = this.dashYear !== 'ALL' && this.dashMonth === 'ALL';
 
                 Object.keys(this.categories).forEach(cat => {
                     if (cat === 'Income & Salary') return;
                     const amount = totals[cat] || 0;
                     const catInfo = this.categories[cat];
-                    const budget = parseFloat(catInfo.budget) || 0;
+                    const baseBudget = parseFloat(catInfo.budget) || 0;
+                    const effectiveBudget = isFullYearView ? baseBudget * 12 : baseBudget;
                     
                     let barPercent = 0;
                     let textRight = '';
                     let barColor = catInfo.color;
 
-                    if (budget > 0) {
-                        barPercent = Math.min((amount / budget) * 100, 100).toFixed(0);
-                        const rawPercent = (amount / budget) * 100;
+                    if (effectiveBudget > 0 && this.dashYear !== 'ALL') {
+                        barPercent = Math.min((amount / effectiveBudget) * 100, 100).toFixed(0);
+                        const rawPercent = (amount / effectiveBudget) * 100;
                         if (rawPercent > 100) barColor = '#ef4444'; 
                         else if (rawPercent > 85) barColor = '#f59e0b'; 
                         
@@ -1745,10 +1950,10 @@
                     categoryList.appendChild(row);
                 });
 
-                this.renderTransactionsFeed();
+                this.filterTransactions();
                 this.renderBudgets();
-                this.updateChart();
-                lucide.createIcons();
+                this.updateChart(totals);
+                if (window.lucide) window.lucide.createIcons();
             }
 
             renderCategoryDropdowns() {
@@ -1756,6 +1961,7 @@
                 const filterCat = document.getElementById('txn-category-filter');
 
                 if (modalCat) {
+                    const prevModalCat = modalCat.value;
                     modalCat.innerHTML = "";
                     Object.keys(this.categories).forEach(cat => {
                         const opt = document.createElement('option');
@@ -1763,9 +1969,13 @@
                         opt.textContent = cat;
                         modalCat.appendChild(opt);
                     });
+                    if (prevModalCat && this.categories[prevModalCat]) {
+                        modalCat.value = prevModalCat;
+                    }
                 }
 
                 if (filterCat) {
+                    const prevFilterCat = filterCat.value || 'ALL';
                     filterCat.innerHTML = `<option value="ALL">All Categories</option>`;
                     Object.keys(this.categories).forEach(cat => {
                         const opt = document.createElement('option');
@@ -1773,6 +1983,9 @@
                         opt.textContent = cat;
                         filterCat.appendChild(opt);
                     });
+                    if (prevFilterCat === 'ALL' || this.categories[prevFilterCat]) {
+                        filterCat.value = prevFilterCat;
+                    }
                 }
 
                 this.renderMonthDropdowns();
@@ -1812,7 +2025,6 @@
                     if (t.date && t.date.length >= 7) monthsSet.add(t.date.substring(0, 7));
                 });
                 
-                // Add current month in case there are no transactions yet
                 const currentMonthStr = new Date().toISOString().substring(0, 7);
                 monthsSet.add(currentMonthStr);
 
@@ -1854,7 +2066,7 @@
                     if (Array.from(budgetMonthSelect.options).some(o => o.value === currentValue)) {
                         budgetMonthSelect.value = currentValue;
                     } else {
-                        budgetMonthSelect.value = sortedMonths[0]; // default to most recent if current missing
+                        budgetMonthSelect.value = sortedMonths[0];
                     }
                 }
             }
@@ -1865,7 +2077,6 @@
                 const targetMonth = monthSelect.value;
                 if (!targetMonth) return;
 
-                // Calculate totals strictly for the selected month
                 const monthTotals = {};
                 let totalSpent = 0;
                 let totalBudget = 0;
@@ -1895,7 +2106,6 @@
                     }
                 });
 
-                // 1. Update Overall Budget UI Dashboard
                 const overallSpentEl = document.getElementById('budget-overall-spent');
                 const overallLimitEl = document.getElementById('budget-overall-limit');
                 const overallBar = document.getElementById('budget-overall-bar');
@@ -1911,13 +2121,13 @@
                     const pct = Math.min((totalSpent / totalBudget) * 100, 100);
                     overallBar.style.width = `${pct}%`;
                     if (totalSpent > totalBudget) {
-                        overallBar.style.backgroundColor = '#ef4444'; // Red
+                        overallBar.style.backgroundColor = '#ef4444';
                         overallStatus.innerHTML = '<i data-lucide="alert-circle" class="w-3 h-3"></i> Over Budget';
                         overallStatus.className = 'text-[11px] font-bold px-2 py-1 rounded-lg bg-red-50 text-red-600 border border-red-100 flex items-center gap-1';
                         overallRemaining.textContent = `${this.formatCurrency(totalSpent - totalBudget)} over monthly limit`;
                         overallRemaining.className = 'text-xs font-bold text-red-500';
                     } else if (pct > 85) {
-                        overallBar.style.backgroundColor = '#f59e0b'; // Amber
+                        overallBar.style.backgroundColor = '#f59e0b';
                         overallStatus.innerHTML = '<i data-lucide="alert-triangle" class="w-3 h-3"></i> Near Limit';
                         overallStatus.className = 'text-[11px] font-bold px-2 py-1 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 flex items-center gap-1';
                         overallRemaining.textContent = `${this.formatCurrency(totalBudget - totalSpent)} left to spend this month`;
@@ -1937,7 +2147,6 @@
                     overallRemaining.className = 'text-xs text-slate-500 font-medium';
                 }
 
-                // 2. Render Category-specific Budgets
                 const catListEl = document.getElementById('budget-category-list');
                 catListEl.innerHTML = "";
 
@@ -1948,7 +2157,6 @@
                     const limit = parseFloat(catInfo.budget) || 0;
                     const spent = monthTotals[cat] || 0;
 
-                    // Only show categories that either have a limit set OR have spending this month
                     if (limit > 0 || spent > 0) {
                         hasAnyBudget = true;
                         let pct = 0;
@@ -1973,7 +2181,7 @@
 
                         const card = document.createElement('div');
                         card.className = "space-y-2 cursor-pointer hover:bg-slate-50 p-2 -mx-2 rounded-xl transition";
-                        card.onclick = () => this.openCategoryDrilldown(cat); // Jump to grouped transactions
+                        card.onclick = () => this.openCategoryDrilldown(cat);
 
                         card.innerHTML = `
                             <div class="flex justify-between items-center text-xs">
@@ -2002,7 +2210,7 @@
                     catListEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">No spending or budgets found for this month.</div>`;
                 }
                 
-                if(window.lucide) window.lucide.createIcons();
+                if (window.lucide) window.lucide.createIcons();
             }
 
             initChart() {
@@ -2034,12 +2242,11 @@
                 });
             }
 
-            updateChart() {
+            updateChart(totals = this.calculateCategoryTotals()) {
                 if (!this.chartInstance) {
                     this.initChart();
                     if (!this.chartInstance) return;
                 }
-                const totals = this.calculateCategoryTotals();
                 const labels = [];
                 const data = [];
                 const colors = [];
