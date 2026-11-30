@@ -2426,19 +2426,70 @@
                 const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
                 let currentDate = new Date().toISOString().split('T')[0];
 
+                const monthMap = {
+                    jan: '01', january: '01',
+                    feb: '02', february: '02',
+                    mar: '03', march: '03',
+                    apr: '04', april: '04',
+                    may: '05',
+                    jun: '06', june: '06',
+                    jul: '07', july: '07',
+                    aug: '08', august: '08',
+                    sep: '09', sept: '09', september: '09',
+                    oct: '10', october: '10',
+                    nov: '11', november: '11',
+                    dec: '12', december: '12'
+                };
+
+                // Helper to extract DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD, or "21 Oct 2026"
+                const extractDateFromText = (str) => {
+                    // 1. Check DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+                    const slashDate = str.match(/\b(\d{1,2})[\/\.-](\d{1,2})[\/\.-](\d{2,4})\b/);
+                    if (slashDate) {
+                        const day = slashDate[1].padStart(2, '0');
+                        const month = slashDate[2].padStart(2, '0');
+                        const year = slashDate[3].length === 2 ? `20${slashDate[3]}` : slashDate[3];
+                        if (parseInt(month) >= 1 && parseInt(month) <= 12 && parseInt(day) >= 1 && parseInt(day) <= 31) {
+                            return `${year}-${month}-${day}`;
+                        }
+                    }
+                    // 2. Check YYYY-MM-DD or YYYY/MM/DD
+                    const isoDate = str.match(/\b(\d{4})[\/\.-](\d{1,2})[\/\.-](\d{1,2})\b/);
+                    if (isoDate) {
+                        const year = isoDate[1];
+                        const month = isoDate[2].padStart(2, '0');
+                        const day = isoDate[3].padStart(2, '0');
+                        return `${year}-${month}-${day}`;
+                    }
+                    // 3. Check "21 Oct 2026" or "21 October 2026" (Common in TNG eWallet receipts)
+                    const textDate = str.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s,]+(\d{2,4})\b/i);
+                    if (textDate) {
+                        const day = textDate[1].padStart(2, '0');
+                        const month = monthMap[textDate[2].toLowerCase()];
+                        const year = textDate[3].length === 2 ? `20${textDate[3]}` : textDate[3];
+                        if (month) return `${year}-${month}-${day}`;
+                    }
+                    // 4. Check "Oct 21, 2026"
+                    const usTextDate = str.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})[\s,]+(\d{2,4})\b/i);
+                    if (usTextDate) {
+                        const month = monthMap[usTextDate[1].toLowerCase()];
+                        const day = usTextDate[2].padStart(2, '0');
+                        const year = usTextDate[3].length === 2 ? `20${usTextDate[3]}` : usTextDate[3];
+                        if (month) return `${year}-${month}-${day}`;
+                    }
+                    return null;
+                };
+
+                // Pre-scan entire text for any date (handles TNG Date/Time lines anywhere on screen)
+                const detectedGlobalDate = extractDateFromText(text);
+                if (detectedGlobalDate) {
+                    currentDate = detectedGlobalDate;
+                }
+
+                // 1. TNG "Transfer to wallet" screenshot detection
                 if (/transfer\s*to\s*wallet/i.test(text)) {
                     const amountMatch = text.match(/(?:-\s*RM|\bRM\b)\s*([\d\.,]+)/i);
                     const amount = amountMatch ? parseFloat(amountMatch[1].replace(',', '')) : 0.00;
-                    const dateMatch = text.match(/(\d{1,2}[\/\.-]\d{1,2}[\/\.-]\d{2,4})/);
-                    if (dateMatch) {
-                        const parts = dateMatch[1].split(/[\/\.-]/);
-                        if (parts.length === 3) {
-                            const year = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
-                            const month = parts[1].padStart(2, '0');
-                            const day = parts[0].padStart(2, '0');
-                            currentDate = `${year}-${month}-${day}`;
-                        }
-                    }
                     
                     if (amount > 0) {
                         results.push({
@@ -2452,11 +2503,40 @@
                     }
                 }
 
+                // 2. TNG eWallet Merchant / Receiver / Paid Receipt Screenshot detection
+                const isTngReceipt = /tng|ewallet|duitnow|merchant|receiver|date\/time/i.test(text);
+                const tngVendorMatch = text.match(/\b(?:Merchant|Receiver|Paid\s*to)\b\s*:?\s*([A-Za-z0-9\s\-\.\'\&\(\)]+)/i);
+                const tngAmountMatch = text.match(/(?:-\s*RM|\bRM\b)\s*([\d\.,]+)/i);
+
+                if (isTngReceipt && tngVendorMatch && tngAmountMatch) {
+                    let vendor = tngVendorMatch[1].trim()
+                        .split('\n')[0]
+                        .replace(/^Payment\s*-\s*/i, '')
+                        .replace(/^Paid\s*to\s*/i, '')
+                        .replace(/^DuitNow\s*QR\s*TNGD\s*/i, '')
+                        .replace(/\s*eWallet\s*Balance.*/i, '')
+                        .replace(/\s*Date\/Time.*/i, '')
+                        .replace(/\s*eWallet\s*Ref.*/i, '')
+                        .trim();
+
+                    const amount = parseFloat(tngAmountMatch[1].replace(',', ''));
+                    if (vendor.length > 1 && !isNaN(amount) && amount > 0) {
+                        results.push({
+                            vendor: vendor,
+                            amount: amount,
+                            date: currentDate,
+                            category: this.autoCategorize(vendor),
+                            reference: ''
+                        });
+                        return results;
+                    }
+                }
+
+                // 3. Multi-row Bank Statement Parser (RHB / Maybank / CIMB)
                 lines.forEach(line => {
                     const headerDate = line.match(/(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)?,?\s*(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i);
                     if (headerDate) {
                         const day = headerDate[1].padStart(2, '0');
-                        const monthMap = { january:'01', february:'02', march:'03', april:'04', may:'05', june:'06', july:'07', august:'08', september:'09', october:'10', november:'11', december:'12' };
                         const month = monthMap[headerDate[2].toLowerCase()];
                         const year = headerDate[3];
                         currentDate = `${year}-${month}-${day}`;
@@ -2486,6 +2566,7 @@
                     }
                 });
 
+                // 4. Fallback single receipt extraction
                 if (results.length === 0) {
                     const vendorMatch = text.match(/\b(?:Merchant|Receiver|To)\b\s*:?\s*([A-Za-z0-9\s\-\.\'\&]+)/i);
                     const amountMatch = text.match(/(?:-\s*RM|\bRM\b)\s*([\d\.,]+)/i);
@@ -2507,7 +2588,7 @@
 
                     results.push({
                         vendor: 'Scanned Expense',
-                        amount: 0.00,
+                        amount: amountMatch ? (parseFloat(amountMatch[1].replace(',', '')) || 0.00) : 0.00,
                         date: currentDate,
                         category: 'General',
                         reference: ''
